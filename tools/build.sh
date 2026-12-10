@@ -7,7 +7,10 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 MOD="$ROOT/module"
 OUT="$ROOT/out"
 ABI="${1:-arm64}"
-ZIP_NAME="DoH-Gateway-v1.0.0-${ABI}.zip"
+# 版本号以 module.prop 为唯一来源，避免包名与模块元数据不一致
+MOD_VER="$(sed -n 's/^version=//p' "$MOD/module.prop" 2>/dev/null | head -1)"
+[ -n "$MOD_VER" ] || MOD_VER="v0.0.0"
+ZIP_NAME="DoH-Gateway-${MOD_VER}-${ABI}.zip"
 
 echo "== 0/4 环境检查 =="
 if [ -d "${ANDROID_HOME:-/nonexistent}" ] || [ -d "${ANDROID_SDK_ROOT:-/nonexistent}" ] || [ -f "$ROOT/app/local.properties" ]; then

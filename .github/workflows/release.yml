@@ -53,6 +53,7 @@ jobs:
         with:
           files: out/*.zip
           generate_release_notes: true
+          prerelease: true
           body: |
             Flashable module packages (install via APatch / KernelSU manager).
 
