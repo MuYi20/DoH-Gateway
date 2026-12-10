@@ -546,6 +546,7 @@ private fun ProfileEditorDialog(
     var name by remember { mutableStateOf(initial?.name ?: "") }
     var url by remember { mutableStateOf(initial?.url ?: "https://") }
     var boot by remember { mutableStateOf(initial?.bootstrap ?: "") }
+    var insecure by remember { mutableStateOf(initial?.insecure ?: false) }
     var err by remember { mutableStateOf("") }
 
     AlertDialog(
@@ -568,12 +569,23 @@ private fun ProfileEditorDialog(
                     label = { Text("bootstrap DNS (IP:53)") }, singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("跳过上游证书校验", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "DoH 用 IP 直连时必开：证书只签了域名、没有 IP SAN，否则会 x509 报错",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Switch(checked = insecure, onCheckedChange = { insecure = it })
+                }
                 if (err.isNotBlank()) {
                     Text(err, color = Color(0xFFB00020), style = MaterialTheme.typography.bodySmall)
                 }
                 Text(
-                    "https://…/dns-query = DoH（加密，推荐）｜tls://host:853 = DoT｜ip:53 = 明文。" +
-                        "NextDNS 在国内只有明文 53 可达（DoH/DoT 的 TLS 会被阻断），用它需要填 NextDNS 后台给你的专属 IPv4。",
+                    "https://…/dns-query = DoH（加密）｜tls://host:853 = DoT｜ip:53 = 明文。\n" +
+                        "若 DoH 域名被 SNI 阻断（如 NextDNS/AdGuard），可改用其 IP 直连：\n" +
+                        "https://37.252.249.233/你的ID，并打开下面的「跳过证书校验」。",
                     style = MaterialTheme.typography.bodySmall
                 )
             }
@@ -590,7 +602,7 @@ private fun ProfileEditorDialog(
                 }
                 if (err.isBlank()) {
                     val id = initial?.id ?: "u" + System.currentTimeMillis().toString().takeLast(8)
-                    onSave(Profile(id, name.trim(), url.trim(), boot.trim()))
+                    onSave(Profile(id, name.trim(), url.trim(), boot.trim(), insecure))
                 }
             }) { Text("保存") }
         },

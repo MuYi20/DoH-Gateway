@@ -364,6 +364,12 @@ start_proxy() {
         [ -n "$b" ] && args="$args -b $b"
     done
     args="$args --timeout $tdur --cache --cache-size $CACHE_SIZE --verbose"
+    # 上游用 IP 直连时证书主机名必然不匹配（SAN 只有域名），需显式跳过校验。
+    # 用途：域名被 SNI 审查阻断、但同 IP 直连可通的场景（如 NextDNS）。
+    if [ "${UPSTREAM_INSECURE:-0}" = "1" ]; then
+        args="$args --insecure"
+        log "注意：UPSTREAM_INSECURE=1，已跳过上游证书校验"
+    fi
     if [ "$ALLOW_PLAIN_FALLBACK" = "1" ]; then
         for f in $(printf '%s' "$FALLBACK_UPSTREAM" | tr ',' ' '); do
             [ -n "$f" ] && args="$args -f $f"

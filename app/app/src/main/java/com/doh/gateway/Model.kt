@@ -19,7 +19,9 @@ data class Profile(
     val id: String,
     val name: String,
     val url: String,
-    val bootstrap: String
+    val bootstrap: String,
+    /** DoH 用 IP 直连时必须跳过证书校验（证书 SAN 只有域名，没有 IP SAN） */
+    val insecure: Boolean = false
 )
 
 data class Config(
@@ -50,6 +52,7 @@ data class Config(
                     .put("name", p.name)
                     .put("url", p.url)
                     .put("bootstrap", p.bootstrap)
+                    .put("insecure", p.insecure)
             )
         }
         root.put("profiles", arr)
@@ -72,6 +75,7 @@ data class Config(
             appendLine("PROFILE_ID=${q(p?.id ?: "")}")
             appendLine("PROFILE_NAME=${q(p?.name ?: "")}")
             appendLine("UPSTREAM=${q(p?.url ?: "")}")
+            if (p?.insecure == true) appendLine("UPSTREAM_INSECURE=1")
             appendLine("BOOTSTRAP=${q(bootstrap)}")
             appendLine("BYPASS_IPS=${q(bypass)}")
             appendLine("LISTEN_ADDR=${q("127.0.0.1,::1")}")
@@ -101,7 +105,8 @@ data class Config(
                             id = j.optString("id"),
                             name = j.optString("name"),
                             url = j.optString("url"),
-                            bootstrap = j.optString("bootstrap")
+                            bootstrap = j.optString("bootstrap"),
+                            insecure = j.optBoolean("insecure", false)
                         )
                     )
                 }
