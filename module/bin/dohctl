@@ -1,0 +1,153 @@
+#!/system/bin/sh
+# dohctl —— 模块控制 CLI（App 唯一入口）
+# 用法: dohctl {status|start|stop|reload|restart|rules|log [n]|verify|diag|apply|unapply}
+
+MODDIR=${0%/*}
+DOH_BIN="$MODDIR/dnsproxy"
+. "$MODDIR/dohlib.sh"
+
+ensure_dirs
+
+set_flag() {
+    local f="$RUNTIME" t="$RUNTIME.tmp" k="$1" v="$2"
+    [ -f "$f" ] || return 1
+    grep -v "^$k=" "$f" >"$t" 2>/dev/null
+    echo "$k=$v" >>"$t"
+    chmod 600 "$t" 2>/dev/null
+    mv -f "$t" "$f"
+}
+
+cmd=$1
+[ -n "$cmd" ] || cmd=status
+
+case "$cmd" in
+status)
+    load_runtime
+    if [ -f "$STATE_FILE" ]; then
+        cat "$STATE_FILE"
+    else
+        state_write unknown "尚无状态记录"
+        cat "$STATE_FILE"
+    fi
+    echo
+    ;;
+
+start)
+    load_runtime
+    set_flag ENABLED 1
+    load_runtime
+    if start_proxy "$DOH_BIN"; then
+        apply_rules
+        state_write running "已手动启动"
+        echo "OK: started"
+    else
+        state_write error "手动启动失败"
+        echo "FAIL: proxy start failed"
+        exit 1
+    fi
+    ;;
+
+stop)
+    set_flag ENABLED 0
+    rm -f "$RESTART_REQ"
+    stop_proxy
+    remove_rules
+    state_write disabled "已手动停止"
+    echo "OK: stopped, rules removed"
+    ;;
+
+reload)
+    load_runtime
+    rm -f "$RESTART_REQ"
+    stop_proxy
+    if [ "$ENABLED" = "1" ]; then
+        if start_proxy "$DOH_BIN"; then
+            apply_rules
+            state_write running "配置已重载"
+            echo "OK: reloaded"
+        else
+            remove_rules
+            if [ "${PROXY_PARAM_ERR:-0}" = "1" ]; then
+                state_write error "dnsproxy 参数错误（不可自愈），已回退系统 DNS；详见日志"
+                echo "FAIL: dnsproxy rejected its arguments, see log"
+            else
+                state_write error "重载后代理启动失败，已回退系统 DNS"
+                echo "FAIL: reload failed, fallback to system DNS"
+            fi
+            exit 1
+        fi
+    else
+        remove_rules
+        state_write disabled "配置已保存（未启用）"
+        echo "OK: saved, disabled"
+    fi
+    ;;
+
+restart)
+    "$0" stop >/dev/null 2>&1
+    set_flag ENABLED 1
+    "$0" start
+    ;;
+
+apply)
+    apply_rules && echo "OK: rules applied"
+    ;;
+
+unapply)
+    remove_rules && echo "OK: rules removed"
+    ;;
+
+rules)
+    detect_backend
+    echo "backend=$BACKEND listen=$LISTEN_ADDR:$LISTEN_PORT"
+    case "$BACKEND" in
+    iptables)
+        echo "--- nat OUTPUT ---"
+        iptables -t nat -S OUTPUT 2>/dev/null
+        echo "--- $DOH_CHAIN ---"
+        iptables -t nat -S "$DOH_CHAIN" 2>/dev/null
+        echo "--- filter $DOT_CHAIN ---"
+        iptables -t filter -S "$DOT_CHAIN" 2>/dev/null
+        ;;
+    nft)
+        nft list table ip "$NFT4" 2>/dev/null
+        nft list table ip6 "$NFT6" 2>/dev/null
+        ;;
+    esac
+    ;;
+
+log)
+    n=${2:-60}
+    tail -n "$n" "$LOG_FILE" 2>/dev/null
+    ;;
+
+verify)
+    load_runtime
+    echo "enabled=$ENABLED"
+    echo "upstream=$UPSTREAM"
+    echo "profile=$PROFILE_NAME"
+    if proxy_alive; then
+        echo "proxy=alive pid=$(cat "$PIDFILE")"
+    else
+        echo "proxy=dead"
+    fi
+    if proxy_listening; then echo "listen=ok($LISTEN_PORT)"; else echo "listen=fail"; fi
+    if rules_present; then echo "rules=present"; else echo "rules=absent"; fi
+    echo "backend=$BACKEND"
+    echo "--- 最近错误 ---"
+    grep -iE "失败|error|refused|timeout" "$LOG_FILE" 2>/dev/null | tail -n 5
+    ;;
+
+diag)
+    echo "module=$(grep '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2)"
+    echo "abi=$(getprop ro.product.cpu.abi)"
+    echo "sdk=$(getprop ro.build.version.sdk)"
+    echo "private_dns_mode=$(settings get global private_dns_mode 2>/dev/null)"
+    [ -x "$DOH_BIN" ] && echo "binary=$("$DOH_BIN" --version 2>&1 | head -n 1)" || echo "binary=missing"
+    ;;
+
+*)
+    echo "usage: dohctl {status|start|stop|reload|restart|apply|unapply|rules|log [n]|verify|diag}"
+    exit 2
+    ;;
+esac

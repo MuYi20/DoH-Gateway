@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 15 起 statusBarColor 已被 edge-to-edge 忽略，状态栏图标明暗改由
+         MainActivity 里的 isAppearanceLightStatusBars 控制 -->
+    <style name="Theme.DohManager" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#FFFBFE</item>
+    </style>
+</resources>

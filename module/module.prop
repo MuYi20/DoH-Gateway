@@ -1,0 +1,6 @@
+id=doh_gateway
+name=DoH Gateway
+version=v1.0.0
+versionCode=10000
+author=doh-gateway
+description=系统级 DoH DNS 转发：将所有 53/853 端口 DNS 流量透明重定向到本地 dnsproxy，统一经用户配置的 DoH 服务解析。配套 App 随模块安装自动安装、随模块卸载自动卸载。适用 APatch / Android 12-15。

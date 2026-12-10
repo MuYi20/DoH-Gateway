@@ -1,0 +1,30 @@
+# 构建产物
+out/
+*.zip
+.tmp-dnsproxy/
+
+# 二进制：用 tools/fetch-dnsproxy.sh 获取（不入库，避免仓库被 11MB 二进制撑大）
+module/bin/dnsproxy
+module/app/*.apk
+
+# Gradle / Android
+.gradle/
+.gradle-home/
+app/.gradle/
+app/build/
+app/app/build/
+app/local.properties
+local.properties
+*.iml
+.idea/
+captures/
+
+# 日志与临时
+*.log
+.kotlin/
+build/
+
+# 系统
+.DS_Store
+Thumbs.db
+desktop.ini

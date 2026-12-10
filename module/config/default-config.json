@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "enabled": false,
+  "activeId": "ali",
+  "blockDot": true,
+  "allowPlainFallback": true,
+  "fallbackUpstream": "223.5.5.5:53",
+  "listenPort": 1053,
+  "profiles": [
+    {
+      "id": "ali",
+      "name": "阿里 DoH",
+      "url": "https://dns.alidns.com/dns-query",
+      "bootstrap": "223.5.5.5:53"
+    },
+    {
+      "id": "dnspod",
+      "name": "DNSPod DoH",
+      "url": "https://doh.pub/dns-query",
+      "bootstrap": "223.5.5.5:53"
+    },
+    {
+      "id": "cf",
+      "name": "Cloudflare",
+      "url": "https://cloudflare-dns.com/dns-query",
+      "bootstrap": "1.1.1.1:53"
+    },
+    {
+      "id": "google",
+      "name": "Google",
+      "url": "https://dns.google/dns-query",
+      "bootstrap": "8.8.8.8:53"
+    }
+  ]
+}
