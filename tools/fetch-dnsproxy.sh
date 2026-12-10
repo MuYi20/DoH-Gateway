@@ -13,8 +13,9 @@ case "$ABI" in
   *) echo "!! 不支持的 ABI: $ABI（可选 arm64 / arm / x86_64）"; exit 1 ;;
 esac
 
-if [ -x "$DEST" ]; then
-  echo "-- 已存在 $DEST，跳过下载（--force 重新下载）"
+ABI_FILE="$ROOT/module/bin/.dnsproxy.abi"
+if [ -x "$DEST" ] && [ "$(cat "$ABI_FILE" 2>/dev/null)" = "$KW" ]; then
+  echo "-- 已存在 $KW 架构的 dnsproxy，跳过（--force 重新下载）"
   [ "${2:-}" = "--force" ] || exit 0
 fi
 
@@ -57,5 +58,6 @@ BIN="$(find "$TMP" -type f -name dnsproxy | head -n1)"
 mkdir -p "$(dirname "$DEST")"
 cp "$BIN" "$DEST"
 chmod 755 "$DEST"
+printf '%s\n' "$KW" >"$ABI_FILE"
 rm -f "$TMP/dnsproxy.tar.gz"
-echo "-- 完成：$DEST ($(wc -c <"$DEST") bytes)"
+echo "-- 完成：$DEST ($(wc -c <"$DEST") bytes, $KW)"

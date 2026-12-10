@@ -38,7 +38,7 @@ echo "   JDK: $JAVA_HOME ($(java_major "$JAVA_OK"))"
 
 echo "== 1/4 构建 App (assembleDebug，debug 签名可直接安装) =="
 GRADLE=""
-for cand in "${GRADLE_BIN:-}" "$ROOT/app/gradlew" "$(command -v gradle 2>/dev/null || true)" /f/Gradle/gradle-*/bin/gradle; do
+for cand in "${GRADLE_BIN:-}" "$(command -v gradle 2>/dev/null || true)" "$ROOT/app/gradlew" /f/Gradle/gradle-*/bin/gradle; do
   [ -n "$cand" ] && [ -x "$cand" ] && { GRADLE="$cand"; break; }
 done
 if [ -z "$GRADLE" ]; then

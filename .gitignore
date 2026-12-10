@@ -5,6 +5,7 @@ out/
 
 # 二进制：用 tools/fetch-dnsproxy.sh 获取（不入库，避免仓库被 11MB 二进制撑大）
 module/bin/dnsproxy
+module/bin/.dnsproxy.abi
 module/app/*.apk
 
 # Gradle / Android

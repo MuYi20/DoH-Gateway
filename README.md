@@ -1,5 +1,7 @@
 # DoH Gateway —— APatch 系统级 DoH 转发模块（Android 15）
 
+**简体中文** | [English](README.en.md)
+
 > ## ⚠️ 免责声明
 >
 > - 本项目在**内核 netfilter 层接管设备全部 DNS 流量**，必须 root（APatch / KernelSU），仅供**自有设备**调试与自用。
@@ -202,7 +204,9 @@ allow su node:{ tcp_socket udp_socket } { create bind listen read write ioctl };
 
 - **APatch 内核需具备**：netfilter + `nat` 表（`CONFIG_NF_NAT`、`CONFIG_NETFILTER_XT_TARGET_DNAT`）；IPv6 接管额外需 `CONFIG_IP6_NF_NAT`（缺失则自动仅 IPv4）
 - `/system/bin/iptables` 不可用的 ROM 自动切 `nft`（需系统内存在 `nft` 二进制）；两者皆无 → 状态 `error` + 说明，不装死设备
-- 只支持 53 转发；DoH 上游必须是 HTTPS（RFC 8484），不支持 `http://`、不支持 DoT 上游（`tls://` 未暴露到 UI）
+- 只支持 53 转发。上游支持三种写法：`https://…/dns-query`（DoH）、`tls://host:853`（DoT）、`ip:53`（明文）
+- **DNS 型 VPN 不能共存**：NextDNS / Intra / RethinkDNS 这类 VpnService App 在应用层自己接管 DNS，与本模块的内核层接管互斥。两者同时开启会造成查询分流，DNS 泄漏检测里出现多个 ISP —— 只能留一个
+- **DoH/DoT 可能被 SNI 阻断**：若上游域名解析到境外 IP 且 TLS 握手被按 SNI 重置（NextDNS、AdGuard DNS 在国内常见），该服务只能用 `ip:53` 明文上游（NextDNS 每个配置有专属 IPv4），或换用国内可达的 DoH：`doh.pub` / `dns.alidns.com` / `doh.360.cn`
 - App 侧：minSdk 26 / targetSdk 35；Compose + AGP 8.7 + Kotlin 2.0，需要 JDK 17 与 SDK 35
 - MIUI/HyperOS、ColorOS 等可能周期性刷新 netfilter → 由 10s 看门狗自动重挂（已在设计内）
 - 与 AdAway（VPN 模式）、其它 iptables 模块共存：本模块链名独立（`DOH_DNS`/`DOH_DOT`），jump 用 `-C` 判重，冲突时仅影响规则顺序，不破坏对方
@@ -231,7 +235,7 @@ allow su node:{ tcp_socket udp_socket } { create bind listen read write ioctl };
 > JDK 版本坑、licenses 文件）见 **`docs/SETUP-WINDOWS.md`**。
 
 ```bash
-# 1) 需要：JDK 17、Android SDK（platform 35 + build-tools）、Gradle 8.9+（或 Android Studio 同步一次生成 wrapper）
+# 1) 需要：JDK 17、Android SDK（platform 35 + build-tools）、Gradle 8.9+（仓库不含 wrapper，需自备或用 Android Studio 生成）
 # 2) 指定 SDK 位置（二选一）
 export ANDROID_HOME=/path/to/Android/Sdk
 # 或：echo "sdk.dir=/path/to/Android/Sdk" > app/local.properties
@@ -300,38 +304,3 @@ x86_64 设备（模拟器/WSA 类）用 `bash tools/build.sh x86_64`。二进制
 - 待机/Doze：root 域进程不受应用待机限制，唤醒后解析正常
 
 ---
-
-## 13. 真机实测记录（Android 15 / arm64，2026-12-10）
-
-首次装机验证时连续踩到 4 个坑，均已修复并写进代码：
-
-| # | 现象 | 根因 | 修复 |
-|---|---|---|---|
-| 1 | `dnsproxy` 起来秒退，log 报 `invalid value "5" for flag -timeout` | dnsproxy v0.87.1 的 `--timeout` 是 **Go duration**，裸数字不合法 | `start_proxy` 自动补单位（`5`→`5s`）；`-l/-u/-b/-f` 改为重复 flag 展开 |
-| 2 | 状态永久停在「等待网络就绪」，规则不挂 | Android 的 default 路由在 **per-network 表**（`table 1027`），`ip route`（main 表）看不到 | `net_ready` 改用 `ip route show table all` + 非回环 IPv4 兜底 |
-| 3 | 规则命中了 8 个包，但 proxy 收不到 | DNAT 到 `127.0.0.1` 时源地址不是回环，被内核丢弃 | `enable_route_localnet()` 在 apply 前写 `net.ipv4.conf.{all,lo}/route_localnet=1` |
-| 4 | 上游永远 `SERVFAIL`；换 bootstrap 后报 `x509: certificate signed by unknown authority` | **两件事**：① 用户配的 `1.12.12.12:53` 被线路拦（ICMP 通、UDP53 不通）② Go 静态二进制在 Android 上找不到系统 CA（无 `/etc/ssl/certs`） | ① bootstrap 自动追加网关 DNS 兜底 ② 内置 `bin/cacert.pem` + `SSL_CERT_FILE` |
-
-**附带修掉的诊断盲区**：原来 `start_proxy` 启动成功后 `rm` 掉临时输出文件，进程 stdout 仍指向被删 inode → 运行期日志全丢（这正是第 4 个坑排查耗时最久的原因）。现在 dnsproxy 输出**直接追加主日志**，参数错误用"启动前日志行数偏移"识别。
-
-验收实测结果：
-
-```
-state.json  {"status":"running","rules":1,"backend":"iptables","restarts":0}
-DNAT 计数   5 packets / 317 bytes（持续增长）
-正向        www.taobao.com → 116.169.166.68 (22.7ms)
-负向        上游改 https://127.0.0.1:9 → ping unknown host ✓（证明真接管）
-```
-
-仍需你在设备上确认的：重启后能否自动 running、kill -9 自愈、开关关闭后恢复系统 DNS。
-
-## 14. 风险与未在本机验证的部分
-
-| 项 | 说明 |
-|---|---|
-| 已构建、未真机验证 | 2026-12-10 在本机（JDK 17 + 手装 SDK 35 + Gradle 8.9）构建成功：`out/DoH-Gateway-v1.0.0-arm64.zip`（13MB，内含 9.5MB APK + 11.5MB arm64 dnsproxy），APK 为 Android Debug 证书签名可直接安装。B1–B6、C1–C4 仍需在目标 Android 15 设备实测 |
-| dnsproxy 参数 | 依赖 AdGuard dnsproxy v0.87.1 的 `-l/-p/-u/--bootstrap/-f/--cache` 语义，如上游改参需同步 `dohlib.sh::start_proxy` |
-| GitHub 资产下载 | `objects.githubusercontent.com` 在部分网络下 TLS 被阻断，`tools/fetch-dnsproxy.sh` 已内置 `ghproxy.net` / `gh-proxy.com` / `ghfast.top` 三个加速源自动降级 |
-| `pm install` 权限 | 极少数 ROM 禁止 root shell 调 `pm`，已做双重降级 + 手动安装提示 |
-| 私人 DNS 自动关闭 | `settings put global private_dns_mode off` 在部分 ROM 被 SELinux 拒绝，App 会提示手动关闭 |
-| DoT 阻断副作用 | 若用户确有依赖 DoT 的 App，可关掉"阻断 DoT"，但此时私人 DNS 严格模式将绕过本模块 |
